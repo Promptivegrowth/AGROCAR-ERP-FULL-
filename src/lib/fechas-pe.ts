@@ -76,3 +76,30 @@ export function horaLima(d: Date | string): string {
   const m = partes.find((p) => p.type === 'minute')?.value ?? '00'
   return `${String(h % 12 || 12).padStart(2, '0')}:${m} ${h < 12 ? 'a. m.' : 'p. m.'}`
 }
+
+/**
+ * Desde cuántos días hacia adelante una fecha de despacho se considera
+ * sospechosa. Son los mismos 7 días que Facturación acepta adelantar la
+ * emisión (MAX_DIAS_ANTICIPO): pasado ese tope el comprobante sale con la
+ * fecha de hoy y no con la del reparto.
+ *
+ * Caso real (B002-2895, 30/11/2026): un pedido para el 01/12 quedó con
+ * despacho 01/01/2027 por un error en el calendario del celular. La boleta
+ * salió con fecha 30/11 y el pedido no aparecía en el movimiento del 01/12.
+ * No se bloquea —puede haber pedidos programados de verdad—, pero se avisa en
+ * rojo para que quien lo registra lo note.
+ */
+export const DIAS_AVISO_DESPACHO = 7
+
+/** Días de calendario entre hoy (Lima) y una fecha YYYY-MM-DD. */
+export function diasDesdeHoy(fecha: string): number {
+  const a = Date.parse(`${hoyLima()}T00:00:00Z`)
+  const b = Date.parse(`${fecha}T00:00:00Z`)
+  return Math.round((b - a) / 86_400_000)
+}
+
+/** La fecha de despacho está más adelantada de lo normal. */
+export function despachoMuyAdelantado(fecha?: string | null): boolean {
+  if (!fecha || !/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return false
+  return diasDesdeHoy(fecha) > DIAS_AVISO_DESPACHO
+}

@@ -11,6 +11,7 @@ import { hoyLima } from '@/lib/fechas-pe'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { AvisoFechaDespacho } from '@/components/shared/aviso-fecha-despacho'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 
@@ -577,6 +578,7 @@ export default function NuevoPedidoDialog({ open, onOpenChange, onCreated }: Pro
                   <p className="text-[10px] text-gray-500 mt-1">
                     Por defecto hoy. Puede programarse a fecha futura. No se permiten fechas pasadas.
                   </p>
+                  <AvisoFechaDespacho fecha={fechaDespacho} />
                 </div>
                 <div>
                   <Label className="text-sm font-semibold">4. Tipo de pago *</Label>

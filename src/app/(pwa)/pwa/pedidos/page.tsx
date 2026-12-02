@@ -8,6 +8,7 @@ import { createClient } from '@/lib/supabase/client'
 import { puedeCambiarIgv } from '@/lib/hooks/use-puede-cambiar-igv'
 import { useDebounce } from '@/lib/hooks/use-debounce'
 import { hoyLima } from '@/lib/fechas-pe'
+import { AvisoFechaDespacho } from '@/components/shared/aviso-fecha-despacho'
 import { construirLinkWhatsapp, esTelefonoPeruanoValido } from '@/lib/whatsapp'
 import { lineasDatosPago } from '@/lib/empresa'
 import { Button } from '@/components/ui/button'
@@ -1044,6 +1045,7 @@ export default function PedidosPage() {
                   onChange={(e) => setFechaDespacho(e.target.value)}
                   className="h-12 text-base"
                 />
+                <AvisoFechaDespacho fecha={fechaDespacho} />
               </CardContent>
             </Card>
 

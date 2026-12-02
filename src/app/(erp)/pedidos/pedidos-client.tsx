@@ -15,6 +15,7 @@ import { formatCurrency, formatDate } from '@/lib/utils'
 import { hoyLima, horaLima } from '@/lib/fechas-pe'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { AvisoFechaDespacho } from '@/components/shared/aviso-fecha-despacho'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -769,6 +770,7 @@ export default function PedidosClient({ pedidosIniciales, desde, hasta }: {
                             </Button>
                           )}
                         </div>
+                        <AvisoFechaDespacho fecha={fechaDespachoDraft} compacto />
                       </div>
                     </div>
                   ) : (

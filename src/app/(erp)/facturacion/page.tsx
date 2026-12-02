@@ -9,7 +9,7 @@ import EnviarDocumento from '@/components/erp/enviar-documento'
 import { toast } from 'sonner'
 import { createClient } from '@/lib/supabase/client'
 import { formatCurrency, formatDate } from '@/lib/utils'
-import { hoyLima, fechaLima } from '@/lib/fechas-pe'
+import { hoyLima, fechaLima, despachoMuyAdelantado } from '@/lib/fechas-pe'
 import { useIgv, factorIgv } from '@/lib/igv'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -18,6 +18,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { AvisoFechaDespacho } from '@/components/shared/aviso-fecha-despacho'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { puedeEmitirFactura, serieDeTipoComprobante, tipoComprobanteSugerido } from '@/lib/cliente-utils'
 
@@ -1564,7 +1565,10 @@ export default function FacturacionPage() {
                           </td>
                           <td className="py-3 px-4 text-xs">
                             {pedido.fecha_despacho ? (
-                              <span className="font-semibold text-blue-700">{formatDate(pedido.fecha_despacho)}</span>
+                              <>
+                                <span className={`font-semibold ${despachoMuyAdelantado(pedido.fecha_despacho) ? 'text-red-600' : 'text-blue-700'}`}>{formatDate(pedido.fecha_despacho)}</span>
+                                <AvisoFechaDespacho fecha={pedido.fecha_despacho} compacto />
+                              </>
                             ) : (
                               <span className="text-gray-400">—</span>
                             )}
@@ -2052,6 +2056,10 @@ export default function FacturacionPage() {
               <p className="text-xs text-gray-500" data-serie-auto>
                 La serie y el número los asigna el sistema al emitir.
               </p>
+
+              {/* Despacho muy adelantado (caso B002-2895): el comprobante saldría
+                  con la fecha de hoy. Se avisa; corregirla es en Pedidos. */}
+              <AvisoFechaDespacho fecha={pedidoSeleccionado?.fecha_despacho} />
 
               <div className="flex items-center gap-2 bg-yellow-50 border border-yellow-200 rounded-lg px-3 py-2">
                 <AlertCircle className="w-4 h-4 text-yellow-500 flex-shrink-0" />
