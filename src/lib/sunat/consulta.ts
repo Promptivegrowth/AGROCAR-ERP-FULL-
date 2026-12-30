@@ -158,7 +158,10 @@ export async function leerCdr(cdrZipBase64: string, esperado: string) {
   const hora = xml.match(/<cbc:ResponseTime>([\s\S]*?)<\/cbc:ResponseTime>/)?.[1]?.trim() ?? null
   const firmadoPorSunat = /<ds:Signature|<Signature/.test(xml) && xml.includes('20131312955')
   const notas = Array.from(xml.matchAll(/<cbc:Note>([\s\S]*?)<\/cbc:Note>/g)).map((m) => m[1].trim())
-  const corresponde = referencia === esperado
+  // SUNAT escribe el número sin ceros ("F002-1") y el ERP con ocho
+  // ("F002-00000001"): se comparan sin los ceros de la izquierda.
+  const sinCeros = (s: string | null) => s?.replace(/-0+(?=\d)/, '-') ?? null
+  const corresponde = sinCeros(referencia) === sinCeros(esperado)
   return {
     valido: codigo === '0' && corresponde,
     codigo, descripcion, referencia, corresponde, firmadoPorSunat,
