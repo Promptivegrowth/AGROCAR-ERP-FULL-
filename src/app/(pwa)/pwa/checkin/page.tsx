@@ -5,6 +5,7 @@ import Image from 'next/image'
 import { MapPin, Loader2, CheckCircle, AlertCircle, Navigation, Clock, Search, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { createClient } from '@/lib/supabase/client'
+import { filtrarClientes } from '@/lib/buscar-cliente'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { formatDate } from '@/lib/utils'
@@ -53,7 +54,7 @@ export default function CheckinPage() {
       const [{ data: clientesData }, { data: checkinsData }] = await Promise.all([
         supabase
           .from('clientes')
-          .select('id, razon_social, ruc, dni')
+          .select('id, razon_social, ruc, dni, telefono, direccion, distrito, zona_id, zonas(nombre), cliente_direcciones(direccion)')
           .eq('estado', 'activo')
           .order('razon_social'),
         supabase
@@ -64,7 +65,7 @@ export default function CheckinPage() {
           .order('created_at', { ascending: false }),
       ])
 
-      setClientes((clientesData ?? []) as Cliente[])
+      setClientes((clientesData ?? []) as unknown as Cliente[])
 
       const mapped = (checkinsData ?? [] as any[]).map((c: any) => ({
         ...c,
@@ -231,12 +232,7 @@ export default function CheckinPage() {
    */
   const clientesFiltrados = useMemo(() => {
     const q = busquedaCliente.trim().toLowerCase()
-    const base = q
-      ? clientes.filter((c) =>
-          c.razon_social?.toLowerCase().includes(q) ||
-          c.ruc?.includes(q) ||
-          c.dni?.includes(q))
-      : clientes
+    const base = q ? filtrarClientes(clientes, q) : clientes
     return base.slice(0, 50)
   }, [clientes, busquedaCliente])
 
@@ -332,7 +328,7 @@ export default function CheckinPage() {
                   inputMode="search"
                   value={busquedaCliente}
                   onChange={(e) => setBusquedaCliente(e.target.value)}
-                  placeholder="Buscar por nombre, RUC o DNI..."
+                  placeholder="Buscar por nombre, RUC, dirección o zona..."
                   className="w-full h-12 pl-9 pr-9 border border-gray-200 rounded-xl text-sm bg-white focus:outline-none focus:border-[#FBE600]"
                 />
                 {busquedaCliente && (
@@ -381,6 +377,8 @@ export default function CheckinPage() {
                         <p className="text-[11px] text-gray-500">
                           {c.ruc ? `RUC ${c.ruc}` : c.dni ? `DNI ${c.dni}` : 'Sin documento'}
                         </p>
+                        {c.direccion && <p className="text-[11px] text-gray-500 truncate">{c.direccion}</p>}
+                        {(c as any).zonas?.nombre && <div className="text-[11px] text-gray-400">{(c as any).zonas.nombre}</div>}
                       </button>
                     ))
                   )}

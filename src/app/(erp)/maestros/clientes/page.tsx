@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useState, useCallback, useRef } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -11,6 +11,7 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { createClient } from '@/lib/supabase/client'
+import { normalizarBusqueda, patronIlike } from '@/lib/buscar-cliente'
 import { useDebounce } from '@/lib/hooks/use-debounce'
 import { useSunatReniec } from '@/lib/hooks/use-sunat-reniec'
 import { formatCurrency, formatDate } from '@/lib/utils'
@@ -201,7 +202,10 @@ export default function ClientesPage() {
     setTiposCliente(tc ?? [])
   }, [])
 
+  // Si llegan dos respuestas, solo vale la última búsqueda pedida.
+  const ultimaCarga = useRef(0)
   const loadClientes = useCallback(async () => {
+    const nroCarga = ++ultimaCarga.current
     setLoading(true)
     let query = supabase
       .from('clientes')
@@ -218,16 +222,37 @@ export default function ClientesPage() {
       .order('razon_social')
       .range(page * PAGE_SIZE, (page + 1) * PAGE_SIZE - 1)
 
-    if (debouncedSearch) {
-      // Buscar en razón social, RUC o DNI (RUC/DNI son el "código" del cliente)
-      query = query.or(
-        `razon_social.ilike.%${debouncedSearch}%,ruc.ilike.%${debouncedSearch}%,dni.ilike.%${debouncedSearch}%`,
-      )
+    const patron = patronIlike(debouncedSearch)
+    if (patron) {
+      // Buscar en razón social, RUC, DNI (el "código" del cliente), teléfono,
+      // dirección, distrito, nombre de la zona y direcciones de entrega extra.
+      const ps = normalizarBusqueda(debouncedSearch).split(' ').filter(Boolean)
+      const zonasQueCoinciden = zonas
+        .filter((z: any) => ps.every((p) => normalizarBusqueda(z.nombre).includes(p)))
+        .map((z: any) => z.id)
+      const { data: dirs } = await (supabase as any)
+        .from('cliente_direcciones')
+        .select('cliente_id')
+        .ilike('direccion', patron)
+        .limit(500)
+      const idsPorDireccionExtra = Array.from(new Set((dirs ?? []).map((d: any) => d.cliente_id)))
+      const condiciones = [
+        `razon_social.ilike.${patron}`,
+        `ruc.ilike.${patron}`,
+        `dni.ilike.${patron}`,
+        `telefono.ilike.${patron}`,
+        `direccion.ilike.${patron}`,
+        `distrito.ilike.${patron}`,
+      ]
+      if (zonasQueCoinciden.length) condiciones.push(`zona_id.in.(${zonasQueCoinciden.join(',')})`)
+      if (idsPorDireccionExtra.length) condiciones.push(`id.in.(${idsPorDireccionExtra.join(',')})`)
+      query = query.or(condiciones.join(','))
     }
     if (filterEstado !== 'todos') query = query.eq('estado', filterEstado as any)
     if (filterZona !== 'todas') query = query.eq('zona_id', filterZona)
 
     const { data, count, error } = await query
+    if (nroCarga !== ultimaCarga.current) return
     if (error) toast.error('Error al cargar clientes', { description: error.message })
 
     // Cargar cuáles también son proveedor (cliente_id IS NOT NULL en proveedores)
@@ -240,11 +265,12 @@ export default function ClientesPage() {
         .in('cliente_id', idsClientes)
       provedoresSet = new Set((provs ?? []).map((p: any) => p.cliente_id))
     }
+    if (nroCarga !== ultimaCarga.current) return
 
     setClientes((data ?? []).map((c: any) => ({ ...c, es_tambien_proveedor: provedoresSet.has(c.id) })))
     setTotal(count ?? 0)
     setLoading(false)
-  }, [page, debouncedSearch, filterEstado, filterZona])
+  }, [page, debouncedSearch, filterEstado, filterZona, zonas])
 
   useEffect(() => { loadMeta() }, [loadMeta])
   useEffect(() => { loadClientes() }, [loadClientes])
@@ -596,7 +622,7 @@ export default function ClientesPage() {
             <div className="relative flex-1 min-w-[200px]">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
               <Input
-                placeholder="Buscar por razón social, RUC o DNI..."
+                placeholder="Buscar por nombre, RUC, DNI, dirección o zona..."
                 className="pl-9"
                 value={search}
                 onChange={(e) => { setSearch(e.target.value); setPage(0) }}
@@ -662,6 +688,8 @@ export default function ClientesPage() {
                             <span>{c.tipos_cliente?.nombre ?? '—'}</span>
                             {c.listas_precio?.nombre && <span>· Lista {c.listas_precio.nombre}</span>}
                           </div>
+                          {c.direccion && <p className="text-xs text-gray-500 mt-1 truncate">{c.direccion}</p>}
+                          {c.zonas?.nombre && <p className="text-[11px] text-gray-400">{c.zonas.nombre}</p>}
                           {c.telefono && <p className="text-xs text-gray-500 mt-1">{c.telefono}</p>}
                         </div>
                         <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium border shrink-0 ${estadoCfg.className}`}>
@@ -708,6 +736,9 @@ export default function ClientesPage() {
                           </td>
                           <td className="py-3 px-4 max-w-[240px]">
                             <div className="font-medium text-gray-900 truncate">{c.razon_social}</div>
+                            {c.direccion && (
+                              <div className="text-[11px] text-gray-400 truncate" title={c.direccion}>{c.direccion}</div>
+                            )}
                             {c.es_tambien_proveedor && (
                               <span className="inline-flex items-center gap-1 mt-0.5 px-1.5 py-0.5 rounded text-[10px] font-medium bg-purple-50 text-purple-700 border border-purple-200">
                                 🏢 También Proveedor

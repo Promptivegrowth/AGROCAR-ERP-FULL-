@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { Search, Plus, Minus, Trash2, AlertCircle, Loader2, Package, User as UserIcon, ChevronLeft } from 'lucide-react'
 import { toast } from 'sonner'
 import { createClient } from '@/lib/supabase/client'
+import { filtrarClientes } from '@/lib/buscar-cliente'
 import { useDebounce } from '@/lib/hooks/use-debounce'
 import { usePuedeCambiarIgv } from '@/lib/hooks/use-puede-cambiar-igv'
 import { formatCurrency } from '@/lib/utils'
@@ -24,6 +25,9 @@ interface Cliente {
   ruc: string | null
   dni: string | null
   direccion: string | null
+  distrito?: string | null
+  zonas?: { nombre: string | null } | null
+  cliente_direcciones?: { direccion: string | null }[] | null
   telefono: string | null
   lista_precio_id: string | null
   tipo_comprobante_preferido?: string | null
@@ -146,7 +150,7 @@ export default function NuevoPedidoDialog({ open, onOpenChange, onCreated }: Pro
       ] = await Promise.all([
         supabase
           .from('clientes')
-          .select('id, razon_social, ruc, dni, direccion, telefono, lista_precio_id, tipo_comprobante_preferido, estado')
+          .select('id, razon_social, ruc, dni, direccion, distrito, telefono, lista_precio_id, tipo_comprobante_preferido, estado, zona_id, zonas(nombre), cliente_direcciones(direccion)')
           .eq('estado', 'activo')
           .order('razon_social'),
         // Por RPC: los permisos de profiles no dejan al facturador ver a otros
@@ -159,7 +163,7 @@ export default function NuevoPedidoDialog({ open, onOpenChange, onCreated }: Pro
           .order('nombre'),
       ])
       if (cancelled) return
-      setClientes((cls ?? []) as Cliente[])
+      setClientes((cls ?? []) as unknown as Cliente[])
       setVendedores((vds ?? []).map((v: any) => ({ id: v.id, full_name: v.full_name })))
       setProductos((prods ?? []).map((p: any) => ({
         id: p.id, codigo: p.codigo, nombre: p.nombre, descripcion: p.descripcion,
@@ -177,11 +181,7 @@ export default function NuevoPedidoDialog({ open, onOpenChange, onCreated }: Pro
   const clientesFiltrados = (() => {
     const q = debouncedCliente.toLowerCase().trim()
     if (q.length === 0) return clientes.slice(0, 50)
-    return clientes.filter((c) =>
-      c.razon_social.toLowerCase().includes(q) ||
-      (c.ruc ?? '').toLowerCase().includes(q) ||
-      (c.dni ?? '').toLowerCase().includes(q)
-    ).slice(0, 50)
+    return filtrarClientes(clientes, q).slice(0, 50)
   })()
 
   // Filtrar productos
@@ -468,7 +468,7 @@ export default function NuevoPedidoDialog({ open, onOpenChange, onCreated }: Pro
                 <div className="relative flex-1">
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
                   <Input
-                    placeholder="Buscar por razón social, RUC o DNI..."
+                    placeholder="Buscar por nombre, RUC, DNI, dirección o zona..."
                     value={clienteSearch}
                     onChange={(e) => {
                       setClienteSearch(e.target.value)
@@ -510,6 +510,7 @@ export default function NuevoPedidoDialog({ open, onOpenChange, onCreated }: Pro
                           {c.ruc ? `RUC ${c.ruc}` : c.dni ? `DNI ${c.dni}` : 'Sin doc.'}
                           {c.direccion ? ` · ${c.direccion}` : ''}
                         </div>
+                        {c.zonas?.nombre && <div className="text-[11px] text-gray-400">{c.zonas.nombre}</div>}
                       </button>
                     ))}
                   </div>

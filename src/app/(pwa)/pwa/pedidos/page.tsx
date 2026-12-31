@@ -5,6 +5,7 @@ import Image from 'next/image'
 import { ShoppingCart, Search, Plus, Minus, Trash2, AlertCircle, CheckCircle, Loader2, Package } from 'lucide-react'
 import { toast } from 'sonner'
 import { createClient } from '@/lib/supabase/client'
+import { filtrarClientes } from '@/lib/buscar-cliente'
 import { puedeCambiarIgv } from '@/lib/hooks/use-puede-cambiar-igv'
 import { useDebounce } from '@/lib/hooks/use-debounce'
 import { hoyLima } from '@/lib/fechas-pe'
@@ -156,7 +157,7 @@ export default function PedidosPage() {
         // se filtra en JS después según su rol.
         supabase
           .from('clientes')
-          .select('*')
+          .select('*, zonas(nombre), cliente_direcciones(direccion)')
           .eq('estado', 'activo')
           .order('razon_social'),
         supabase
@@ -236,12 +237,7 @@ export default function PedidosPage() {
       return
     }
     const q = debouncedClienteSearch.toLowerCase()
-    const filtrados = clientes.filter(
-      (c) =>
-        c.razon_social.toLowerCase().includes(q) ||
-        (c.ruc ?? '').toLowerCase().includes(q) ||
-        (c.dni ?? '').toLowerCase().includes(q)
-    )
+    const filtrados = filtrarClientes(clientes, q)
     setClientesFiltrados(filtrados.slice(0, 8))
     setShowClienteDropdown(true)
   }, [debouncedClienteSearch, clientes])
@@ -889,7 +885,7 @@ export default function PedidosPage() {
                 <div className="relative">
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
                   <Input
-                    placeholder="Buscar por nombre, RUC o DNI..."
+                    placeholder="Buscar por nombre, RUC, dirección o zona..."
                     value={clienteSearch}
                     onChange={(e) => {
                       setClienteSearch(e.target.value)
@@ -929,6 +925,7 @@ export default function PedidosPage() {
                               {c.ruc ? `RUC ${c.ruc}` : c.dni ? `DNI ${c.dni}` : 'Sin doc.'}
                               {c.direccion ? ` · ${c.direccion}` : ''}
                             </div>
+                            {(c as any).zonas?.nombre && <div className="text-[11px] text-gray-400">{(c as any).zonas.nombre}</div>}
                           </button>
                         )
                       })}

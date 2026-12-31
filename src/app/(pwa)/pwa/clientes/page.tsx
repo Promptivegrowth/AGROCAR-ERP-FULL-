@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useMemo } from 'react'
 import Image from 'next/image'
 import {
   Users, Search, Phone, MapPin, ChevronRight, Loader2, AlertCircle, X,
@@ -8,6 +8,7 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { createClient } from '@/lib/supabase/client'
+import { filtrarClientes } from '@/lib/buscar-cliente'
 import { useDebounce } from '@/lib/hooks/use-debounce'
 import { useSunatReniec } from '@/lib/hooks/use-sunat-reniec'
 import { Input } from '@/components/ui/input'
@@ -76,6 +77,7 @@ export default function ClientesPage() {
   const [filtrados, setFiltrados] = useState<ClienteConDeuda[]>([])
   const [soloHoy, setSoloHoy] = useState(false)
   const [soloMiZona, setSoloMiZona] = useState(true)
+  const [zonaFiltro, setZonaFiltro] = useState('')
   const [search, setSearch] = useState('')
   const debouncedSearch = useDebounce(search, 300)
   const [loading, setLoading] = useState(true)
@@ -86,6 +88,10 @@ export default function ClientesPage() {
   const [solicitudes, setSolicitudes] = useState<SolicitudCliente[]>([])
   const [userId, setUserId] = useState<string | null>(null)
   const [zonas, setZonas] = useState<any[]>([])
+  const nombreZona = useMemo(
+    () => new Map<string, string>(zonas.map((z: any) => [z.id, z.nombre])),
+    [zonas],
+  )
 
   // Modal de solicitud
   const [openSolicitud, setOpenSolicitud] = useState(false)
@@ -184,7 +190,7 @@ export default function ClientesPage() {
       const { getClientesIdsVisiblesParaPwa } = await import('@/lib/zonas-vendedor')
       const visibilidad = await getClientesIdsVisiblesParaPwa(supabase, user.id, role)
 
-      const clientesQuery = supabase.from('clientes').select('*').order('razon_social')
+      const clientesQuery = supabase.from('clientes').select('*, cliente_direcciones(direccion)').order('razon_social')
 
       const [clientesRes, zonasRes] = await Promise.all([
         clientesQuery,
@@ -262,7 +268,11 @@ export default function ClientesPage() {
     // Si soloMiZona está activo, ocultar los de fuera de zona — pero SOLO si
     // el usuario no está buscando. Al buscar, mostramos todos para que pueda
     // encontrar cualquier cliente.
-    if (soloMiZona && !debouncedSearch.trim()) {
+    if (zonaFiltro) {
+      // Elegir una zona manda sobre "Solo mi zona": así se puede ubicar a los
+      // clientes de cualquier zona.
+      base = base.filter((c) => c.zona_id === zonaFiltro)
+    } else if (soloMiZona && !debouncedSearch.trim()) {
       base = base.filter((c) => !(c as any)._fuera_de_zona)
     }
     if (soloHoy) {
@@ -272,17 +282,8 @@ export default function ClientesPage() {
       setFiltrados(base)
       return
     }
-    const q = debouncedSearch.toLowerCase()
-    setFiltrados(
-      base.filter(
-        (c) =>
-          c.razon_social.toLowerCase().includes(q) ||
-          (c.ruc ?? '').toLowerCase().includes(q) ||
-          (c.dni ?? '').toLowerCase().includes(q) ||
-          (c.telefono ?? '').includes(q)
-      )
-    )
-  }, [debouncedSearch, clientes, soloHoy, soloMiZona])
+    setFiltrados(filtrarClientes(base, debouncedSearch, (c) => nombreZona.get(c.zona_id ?? '')))
+  }, [debouncedSearch, clientes, soloHoy, soloMiZona, zonaFiltro, nombreZona])
 
   async function verDetalle(cliente: ClienteConDeuda) {
     setLoadingDetalle(true)
@@ -556,11 +557,27 @@ export default function ClientesPage() {
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
           <input
             type="text"
-            placeholder="Buscar por nombre, RUC, DNI o teléfono..."
+            placeholder="Buscar por nombre, RUC, dirección o zona..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="w-full pl-9 pr-4 py-3 bg-white/10 placeholder-gray-400 text-white rounded-xl text-sm outline-none focus:bg-white/20"
           />
+        </div>
+        <div className="relative mt-2">
+          <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
+          <select
+            value={zonaFiltro}
+            onChange={(e) => setZonaFiltro(e.target.value)}
+            aria-label="Filtrar por zona"
+            className={`w-full pl-9 pr-3 py-2.5 rounded-xl text-sm outline-none appearance-none ${
+              zonaFiltro ? 'bg-[#FBE600] text-black font-semibold' : 'bg-white/10 text-gray-300'
+            }`}
+          >
+            <option value="" className="text-black">Todas las zonas</option>
+            {zonas.map((z: any) => (
+              <option key={z.id} value={z.id} className="text-black">{z.nombre}</option>
+            ))}
+          </select>
         </div>
       </div>
 
@@ -704,6 +721,11 @@ export default function ClientesPage() {
                             <div className="flex items-center gap-1 mt-1.5 text-xs text-gray-500">
                               <MapPin className="w-3 h-3" />
                               <span className="truncate">{cliente.direccion}</span>
+                            </div>
+                          )}
+                          {cliente.zona_id && nombreZona.get(cliente.zona_id) && (
+                            <div className="mt-0.5 text-[11px] text-gray-400 truncate">
+                              {nombreZona.get(cliente.zona_id)}
                             </div>
                           )}
                           {cliente.telefono && (
